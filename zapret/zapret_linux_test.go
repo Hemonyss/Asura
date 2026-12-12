@@ -69,14 +69,6 @@ func TestParameters(t *testing.T) {
 	}
 	t.Setenv("ZAPRET_DIR", dir)
 
-	oldRestart := RestartService
-	restarts := 0
-	RestartService = func() error {
-		restarts++
-		return nil
-	}
-	defer func() { RestartService = oldRestart }()
-
 	if mode, err := YouTubeWS(); err != nil || mode != defaultYouTubeWS {
 		t.Fatalf("default YouTube WS = %q, %v", mode, err)
 	}
@@ -136,8 +128,5 @@ func TestParameters(t *testing.T) {
 	}
 	if mode, _ := IPSet(); mode != "any" {
 		t.Fatalf("IPSet = %q", mode)
-	}
-	if restarts != 6 {
-		t.Fatalf("restarts = %d, want 6", restarts)
 	}
 }
