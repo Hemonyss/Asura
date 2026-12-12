@@ -1,6 +1,7 @@
 package zapret
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -8,6 +9,14 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+)
+
+const (
+	defaultYouTubeWS = "ws-disorder"
+	ipsetNoneValue   = "203.0.113.113/32"
+	youtubeWSFile    = ".youtube_ws.enabled"
+	gameFilterFile   = ".game_filter.enabled"
+	ipsetFile        = "ipset-all.txt"
 )
 
 func zapretDir() (string, error) {
@@ -147,6 +156,268 @@ export ZAPRET_BASE="$1"
 	out, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "command line parameters verified") {
 		return fmt.Errorf("strategy check failed: %s", strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+func statePath(name string) (string, error) {
+	root, err := zapretDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(root, "hostlists", name), nil
+}
+
+func writeState(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+func YouTubeWS() (string, error) {
+	path, err := statePath(youtubeWSFile)
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return defaultYouTubeWS, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if mode, ok := strings.CutPrefix(strings.TrimSpace(line), "mode="); ok && mode != "" {
+			return mode, nil
+		}
+	}
+	return defaultYouTubeWS, nil
+}
+
+func SetYouTubeWS(mode string) error {
+	switch mode {
+	case "disabled", "ws-disorder", "ws-disorder2", "ws-fake":
+	default:
+		return fmt.Errorf("unknown YouTube WS mode %q", mode)
+	}
+	path, err := statePath(youtubeWSFile)
+	if err != nil {
+		return err
+	}
+	if err := writeState(path, []byte("mode="+mode+"\n")); err != nil {
+		return err
+	}
+	return RestartService()
+}
+
+func GameFilter() (string, error) {
+	path, err := statePath(gameFilterFile)
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return "off", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if mode := strings.TrimSpace(string(data)); mode != "" {
+		return mode, nil
+	}
+	return "off", nil
+}
+
+func SetGameFilter(mode string) error {
+	path, err := statePath(gameFilterFile)
+	if err != nil {
+		return err
+	}
+	if mode == "" || mode == "off" {
+		if err := os.Remove(path); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		return RestartService()
+	}
+	switch mode {
+	case "all", "tcp", "udp":
+	default:
+		return fmt.Errorf("unknown game filter mode %q", mode)
+	}
+	if err := writeState(path, []byte(mode+"\n")); err != nil {
+		return err
+	}
+	return RestartService()
+}
+
+func IPSet() (string, error) {
+	path, err := statePath(ipsetFile)
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return "any", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var lines []string
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimRight(line, "\r")
+		if strings.TrimSpace(line) != "" {
+			lines = append(lines, line)
+		}
+	}
+	switch {
+	case len(lines) == 0:
+		return "any", nil
+	case len(lines) == 1 && lines[0] == ipsetNoneValue:
+		return "none", nil
+	default:
+		return "loaded", nil
+	}
+}
+
+func SetIPSet(mode string) error {
+	path, err := statePath(ipsetFile)
+	if err != nil {
+		return err
+	}
+	current, err := IPSet()
+	if err != nil {
+		return err
+	}
+	if current == mode {
+		return nil
+	}
+
+	backup := path + ".backup"
+	switch mode {
+	case "any", "none":
+		if _, err := os.Stat(backup); errors.Is(err, os.ErrNotExist) {
+			data, err := os.ReadFile(path)
+			if err == nil {
+				if err := writeState(backup, data); err != nil {
+					return err
+				}
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		} else if err != nil {
+			return err
+		}
+		value := ""
+		if mode == "none" {
+			value = ipsetNoneValue + "\n"
+		}
+		if err := writeState(path, []byte(value)); err != nil {
+			return err
+		}
+	case "loaded":
+		data, err := os.ReadFile(backup)
+		if err != nil {
+			return fmt.Errorf("no ipset backup: %w", err)
+		}
+		if err := writeState(path, data); err != nil {
+			return err
+		}
+		os.Remove(backup)
+	default:
+		return fmt.Errorf("unknown IPSet mode %q", mode)
+	}
+	return RestartService()
+}
+
+func RestartService() error {
+	switch serviceManager() {
+	case "systemd":
+		return runElevated("systemctl", "restart", "zapret")
+	case "openrc":
+		return runElevated("rc-service", "zapret", "restart")
+	case "dinit":
+		return runElevated("dinitctl", "restart", "zapret")
+	case "runit":
+		return runElevated("sv", "restart", "zapret")
+	case "s6":
+		if err := runElevated("s6-rc", "-d", "change", "zapret"); err != nil {
+			return err
+		}
+		return runElevated("s6-rc", "-u", "change", "zapret")
+	case "slackware":
+		return runElevated("/etc/rc.d/rc.zapret", "restart")
+	case "sysvinit":
+		return runElevated("service", "zapret", "restart")
+	default:
+		return errors.New("zapret service not found")
+	}
+}
+
+func serviceManager() string {
+	switch {
+	case commandExists("systemctl") && commandOutput("systemctl", "list-unit-files", "zapret.service", "--no-legend") != "":
+		return "systemd"
+	case commandExists("rc-service") && (fileExists("/etc/init.d/zapret") || commandSucceeds("rc-service", "zapret", "status")):
+		return "openrc"
+	case commandExists("dinitctl") && (fileExists("/etc/dinit.d/zapret") || fileExists("/usr/lib/dinit.d/zapret")):
+		return "dinit"
+	case commandExists("sv") && (fileExists("/var/service/zapret") || fileExists("/etc/service/zapret") || fileExists("/etc/sv/zapret")):
+		return "runit"
+	case commandExists("s6-rc") && (strings.Contains(commandOutput("s6-rc", "-a", "list"), "zapret") || fileExists("/etc/s6/adminsv/zapret")):
+		return "s6"
+	case fileExists("/etc/rc.d/rc.zapret"):
+		return "slackware"
+	case commandExists("service") && (fileExists("/etc/init.d/zapret") || commandSucceeds("service", "zapret", "status")):
+		return "sysvinit"
+	}
+	return ""
+}
+
+func commandExists(name string) bool {
+	_, err := exec.LookPath(name)
+	return err == nil
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func commandOutput(name string, args ...string) string {
+	out, _ := exec.Command(name, args...).Output()
+	return string(out)
+}
+
+func commandSucceeds(name string, args ...string) bool {
+	return exec.Command(name, args...).Run() == nil
+}
+
+func runElevated(name string, args ...string) error {
+	if os.Geteuid() == 0 {
+		return runCommand(name, args...)
+	}
+	for _, elevator := range []string{"doas", "sudo-rs", "sudo", "run0"} {
+		if commandExists(elevator) {
+			return runCommand(elevator, append([]string{name}, args...)...)
+		}
+	}
+	return errors.New("no privilege escalation tool found")
+}
+
+func runCommand(name string, args ...string) error {
+	cmd := exec.Command(name, args...)
+	cmd.Stdin = os.Stdin
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("%s: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }

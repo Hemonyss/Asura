@@ -60,3 +60,84 @@ func TestStrategiesAndChange(t *testing.T) {
 		t.Fatalf("not replaced:\n%s", config)
 	}
 }
+
+func TestParameters(t *testing.T) {
+	dir := t.TempDir()
+	hostlists := filepath.Join(dir, "hostlists")
+	if err := os.MkdirAll(hostlists, 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ZAPRET_DIR", dir)
+
+	oldRestart := RestartService
+	restarts := 0
+	RestartService = func() error {
+		restarts++
+		return nil
+	}
+	defer func() { RestartService = oldRestart }()
+
+	if mode, err := YouTubeWS(); err != nil || mode != defaultYouTubeWS {
+		t.Fatalf("default YouTube WS = %q, %v", mode, err)
+	}
+	if err := SetYouTubeWS("ws-fake"); err != nil {
+		t.Fatal(err)
+	}
+	if mode, _ := YouTubeWS(); mode != "ws-fake" {
+		t.Fatalf("YouTube WS = %q", mode)
+	}
+	if err := SetYouTubeWS("bad"); err == nil {
+		t.Fatal("invalid YouTube WS mode accepted")
+	}
+
+	if mode, err := GameFilter(); err != nil || mode != "off" {
+		t.Fatalf("default game filter = %q, %v", mode, err)
+	}
+	if err := SetGameFilter("tcp"); err != nil {
+		t.Fatal(err)
+	}
+	if mode, _ := GameFilter(); mode != "tcp" {
+		t.Fatalf("game filter = %q", mode)
+	}
+	if err := SetGameFilter("off"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(hostlists, gameFilterFile)); !os.IsNotExist(err) {
+		t.Fatal("game filter file not removed")
+	}
+
+	ipsetPath := filepath.Join(hostlists, ipsetFile)
+	if err := os.WriteFile(ipsetPath, []byte("1.1.1.1\n2.2.2.2\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if mode, _ := IPSet(); mode != "loaded" {
+		t.Fatalf("IPSet = %q", mode)
+	}
+	if err := SetIPSet("none"); err != nil {
+		t.Fatal(err)
+	}
+	if mode, _ := IPSet(); mode != "none" {
+		t.Fatalf("IPSet = %q", mode)
+	}
+	if _, err := os.Stat(ipsetPath + ".backup"); err != nil {
+		t.Fatal("ipset backup not created")
+	}
+	if err := SetIPSet("loaded"); err != nil {
+		t.Fatal(err)
+	}
+	if mode, _ := IPSet(); mode != "loaded" {
+		t.Fatalf("IPSet = %q", mode)
+	}
+	if _, err := os.Stat(ipsetPath + ".backup"); !os.IsNotExist(err) {
+		t.Fatal("ipset backup not removed")
+	}
+	if err := SetIPSet("any"); err != nil {
+		t.Fatal(err)
+	}
+	if mode, _ := IPSet(); mode != "any" {
+		t.Fatalf("IPSet = %q", mode)
+	}
+	if restarts != 6 {
+		t.Fatalf("restarts = %d, want 6", restarts)
+	}
+}
