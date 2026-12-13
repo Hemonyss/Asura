@@ -2,14 +2,55 @@ package warp
 
 import (
 	"bufio"
+	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"sort"
 	"strings"
+
+	"asura/config"
 )
 
+// excludesName is the host list file inside the config directory.
+const excludesName = "warp-exclude.txt"
+
+// ExcludePath returns the path of the host list file.
+func ExcludePath() (string, error) {
+	return config.Path(excludesName)
+}
+
+// LoadExcludes returns the host list; a missing file reads as empty.
+func LoadExcludes() (string, error) {
+	path, err := ExcludePath()
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+// SaveExcludes replaces the host list.
+func SaveExcludes(text string) error {
+	path, err := ExcludePath()
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(text), 0o644)
+}
+
 func FixExcludes() (int, error) {
-	h, err := os.Open("warp-exclude.txt")
+	path, err := ExcludePath()
+	if err != nil {
+		return 0, err
+	}
+	h, err := os.Open(path)
 	if err != nil {
 		return 0, err
 	}
@@ -129,6 +170,31 @@ func RestartWarp() error {
 	}
 
 	return nil
+}
+
+// CurrentMode returns the client's current operating mode in the form
+// accepted by ChangeMode, for example "warp+doh".
+func CurrentMode() (string, error) {
+	out, err := exec.Command("warp-cli", "--json", "settings").Output()
+	if err != nil {
+		return "", err
+	}
+	return parseMode(out)
+}
+
+func parseMode(data []byte) (string, error) {
+	var reply struct {
+		Settings struct {
+			OperationMode string `json:"operation_mode"`
+		} `json:"settings"`
+	}
+	if err := json.Unmarshal(data, &reply); err != nil {
+		return "", err
+	}
+	if reply.Settings.OperationMode == "" {
+		return "", errors.New("warp-cli returned an empty operation mode")
+	}
+	return reply.Settings.OperationMode, nil
 }
 
 func ChangeMode(mode string) error {

@@ -54,6 +54,25 @@ func AvailableStrategies() ([]string, error) {
 	return names, nil
 }
 
+// CurrentStrategy returns the strategy applied in config.
+// ChangeStrategy writes its name as the "# <name>" first line.
+func CurrentStrategy() (string, error) {
+	root, err := zapretDir()
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(filepath.Join(root, "config"))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+
+	line, _, _ := strings.Cut(string(data), "\n")
+	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "#")), nil
+}
+
 func ChangeStrategy(num int) error {
 	strategies, err := AvailableStrategies()
 	if err != nil {
@@ -400,9 +419,19 @@ func commandSucceeds(name string, args ...string) bool {
 	return exec.Command(name, args...).Run() == nil
 }
 
+// graphical is set by the GUI: elevation goes through polkit, not the terminal.
+var graphical bool
+
+// UseGraphicalElevation makes privileged commands ask through the desktop
+// polkit agent (pkexec) instead of a terminal.
+func UseGraphicalElevation() { graphical = true }
+
 func runElevated(name string, args ...string) error {
 	if os.Geteuid() == 0 {
 		return runCommand(name, args...)
+	}
+	if graphical && commandExists("pkexec") {
+		return runNoInput("pkexec", append([]string{name}, args...)...)
 	}
 	for _, elevator := range []string{"doas", "sudo-rs", "sudo", "run0"} {
 		if commandExists(elevator) {
@@ -415,6 +444,15 @@ func runElevated(name string, args ...string) error {
 func runCommand(name string, args ...string) error {
 	cmd := exec.Command(name, args...)
 	cmd.Stdin = os.Stdin
+	return finish(cmd)
+}
+
+// runNoInput runs cmd without stdin so it cannot block on a terminal prompt.
+func runNoInput(name string, args ...string) error {
+	return finish(exec.Command(name, args...))
+}
+
+func finish(cmd *exec.Cmd) error {
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("%s: %s", err, strings.TrimSpace(string(out)))

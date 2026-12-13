@@ -29,6 +29,9 @@ func TestStrategiesAndChange(t *testing.T) {
 	os.WriteFile(filepath.Join(engine, "nfq2", "nfqws2"), []byte("#!/bin/sh\necho 'command line parameters verified'\n"), 0755)
 
 	t.Setenv("ZAPRET_DIR", dir)
+	if strategy, err := CurrentStrategy(); err != nil || strategy != "" {
+		t.Fatalf("initial strategy = %q, %v", strategy, err)
+	}
 	names, err := AvailableStrategies()
 	if err != nil {
 		t.Fatal(err)
@@ -51,6 +54,9 @@ func TestStrategiesAndChange(t *testing.T) {
 	if !strings.Contains(string(config), "FWTYPE=nftables") || !strings.Contains(string(config), "IFACE_LAN=eth0") {
 		t.Fatalf("settings lost:\n%s", config)
 	}
+	if strategy, err := CurrentStrategy(); err != nil || strategy != "general (ALT10)" {
+		t.Fatalf("current strategy = %q, %v", strategy, err)
+	}
 
 	if err := ChangeStrategy(3); err != nil {
 		t.Fatal(err)
@@ -58,6 +64,9 @@ func TestStrategiesAndChange(t *testing.T) {
 	config, _ = os.ReadFile(filepath.Join(dir, "config"))
 	if strings.Contains(string(config), "--name=general (ALT10)") || !strings.Contains(string(config), "--name=general (ALT2)") {
 		t.Fatalf("not replaced:\n%s", config)
+	}
+	if strategy, err := CurrentStrategy(); err != nil || strategy != "general (ALT2)" {
+		t.Fatalf("current strategy = %q, %v", strategy, err)
 	}
 }
 
