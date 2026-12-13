@@ -5,31 +5,44 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
 
 // Run starts the UI and blocks until the window closes.
 func Run() {
-	a := app.New()
+	a := app.NewWithID("asura")
 	w := a.NewWindow("Asura")
-	w.SetContent(NewRoot(w))
+
+	prefs := a.Preferences()
+	setLang(prefs.StringWithFallback(langPref, systemLang()))
+
+	log := NewLog()
+
+	// rebuild recreates the content so labels pick up the current language.
+	var rebuild func()
+	rebuild = func() {
+		w.SetContent(newRoot(w, log, func(code string) {
+			prefs.SetString(langPref, code)
+			setLang(code)
+			rebuild()
+		}))
+	}
+	rebuild()
+
 	w.Resize(fyne.NewSize(880, 560))
 	w.ShowAndRun()
 }
 
-// NewRoot builds the layout: nav on the left, pages on the right.
-func NewRoot(w fyne.Window) fyne.CanvasObject {
-	log := NewLog()
-
+// newRoot builds the layout: nav on the left, pages on the right.
+func newRoot(w fyne.Window, log *Log, setLanguage func(string)) fyne.CanvasObject {
 	pages := []page{
-		{title: "Zapret", icon: theme.ComputerIcon(), view: NewZapretTab(w, log)},
-		{title: "WARP", icon: theme.DesktopIcon(), view: NewWarpTab(w, log)},
-		{title: "Лог", icon: theme.DocumentIcon(), view: log.View()},
+		{title: tr("tab.zapret"), icon: theme.ComputerIcon(), view: newZapretTab(w, log)},
+		{title: tr("tab.warp"), icon: theme.DesktopIcon(), view: newWarpTab(w, log)},
+		{title: tr("tab.log"), icon: theme.DocumentIcon(), view: log.View()},
 	}
 
-	return newSidebar(pages)
+	return newSidebar(pages, setLanguage)
 }
 
 // page is one tab.
@@ -40,7 +53,7 @@ type page struct {
 }
 
 // newSidebar renders vertical nav and shows one page at a time.
-func newSidebar(pages []page) fyne.CanvasObject {
+func newSidebar(pages []page, setLanguage func(string)) fyne.CanvasObject {
 	stack := container.NewStack()
 	for i, p := range pages {
 		stack.Add(p.view)
@@ -66,6 +79,7 @@ func newSidebar(pages []page) fyne.CanvasObject {
 	}
 
 	selectPage = func(idx int) {
+		activePage = idx
 		for i := range pages {
 			if i == idx {
 				buttons[i].Importance = widget.HighImportance
@@ -77,10 +91,18 @@ func newSidebar(pages []page) fyne.CanvasObject {
 			buttons[i].Refresh()
 		}
 	}
-	selectPage(0)
+	selectPage(activePage)
 
-	// Pins nav to the top.
-	left := container.NewBorder(nil, layout.NewSpacer(), nil, nil, nav)
+	lang := widget.NewSelect([]string{langNames["ru"], langNames["en"]}, func(v string) {
+		if code := codeFor(v); code != "" && code != activeLang {
+			setLanguage(code)
+		}
+	})
+	lang.Selected = langNames[activeLang]
+	lang.PlaceHolder = langNames[activeLang]
+
+	// Nav on top, language switcher at the bottom.
+	left := container.NewBorder(nil, container.NewPadded(lang), nil, nil, nav)
 
 	return container.NewBorder(nil, nil, container.NewPadded(left), nil, stack)
 }

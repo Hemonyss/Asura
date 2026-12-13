@@ -5,18 +5,17 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
 	"asura/zapret"
 )
 
-// NewZapretTab is the zapret tab: strategy and filters.
-func NewZapretTab(w fyne.Window, log *Log) fyne.CanvasObject {
+// newZapretTab is the zapret tab: strategy and filters.
+func newZapretTab(w fyne.Window, log *Log) fyne.CanvasObject {
 	names, err := zapret.AvailableStrategies()
 	if err != nil {
-		log.Printf("список стратегий: %v", err)
+		log.Printf("strategies: %v", err)
 	}
 
 	// ChangeStrategy is 1-based; the select yields names.
@@ -26,10 +25,10 @@ func NewZapretTab(w fyne.Window, log *Log) fyne.CanvasObject {
 	}
 
 	// applied is the last confirmed strategy.
-	// suppress guards the revert in SetSelected, which fires OnChanged.
+	// suppress guards SetSelected, which fires OnChanged.
 	applied, err := zapret.CurrentStrategy()
 	if err != nil {
-		log.Printf("текущая стратегия: %v", err)
+		log.Printf("current strategy: %v", err)
 	}
 	suppress := false
 
@@ -40,36 +39,31 @@ func NewZapretTab(w fyne.Window, log *Log) fyne.CanvasObject {
 		}
 
 		prev := applied
-		dialog.ShowConfirm("Смена стратегии",
-			fmt.Sprintf("Применить «%s»?\n\nТекущий конфиг будет перезаписан.", v),
-			func(ok bool) {
-				if !ok {
-					suppress = true
-					strategy.SetSelected(prev)
-					suppress = false
-					return
-				}
-				applied = v
-				run(log, "стратегия «"+v+"»", func() error {
-					return zapret.ChangeStrategy(position[v])
-				})
-			}, w)
+		selectValue(strategy, prev, &suppress)
+
+		confirm(w, tr("change_strategy"), fmt.Sprintf(tr("apply_strategy"), v), func() {
+			applied = v
+			selectValue(strategy, v, &suppress)
+			run(log, "strategy "+v, func() error {
+				return zapret.ChangeStrategy(position[v])
+			})
+		})
 	})
-	strategy.PlaceHolder = "не выбрана"
+	strategy.PlaceHolder = tr("none")
 	strategy.Selected = applied
 
 	wsMode, err := zapret.YouTubeWS()
 	if err != nil {
-		log.Printf("YouTube WS: %v", err)
+		log.Printf("youtube ws: %v", err)
 	}
 	ws := widget.NewSelect(
 		[]string{"disabled", "ws-disorder", "ws-disorder2", "ws-fake"},
 		func(v string) {
-			run(log, "YouTube WS → "+v, func() error { return zapret.SetYouTubeWS(v) })
+			run(log, "youtube ws -> "+v, func() error { return zapret.SetYouTubeWS(v) })
 		},
 	)
 	ws.Selected = wsMode // bypasses OnChanged
-	ws.PlaceHolder = "не выбрано"
+	ws.PlaceHolder = tr("none")
 
 	gameMode, err := zapret.GameFilter()
 	if err != nil {
@@ -78,11 +72,11 @@ func NewZapretTab(w fyne.Window, log *Log) fyne.CanvasObject {
 	game := widget.NewSelect(
 		[]string{"off", "all", "tcp", "udp"},
 		func(v string) {
-			run(log, "game filter → "+v, func() error { return zapret.SetGameFilter(v) })
+			run(log, "game filter -> "+v, func() error { return zapret.SetGameFilter(v) })
 		},
 	)
 	game.Selected = gameMode
-	game.PlaceHolder = "не выбрано"
+	game.PlaceHolder = tr("none")
 
 	ipMode, err := zapret.IPSet()
 	if err != nil {
@@ -91,31 +85,31 @@ func NewZapretTab(w fyne.Window, log *Log) fyne.CanvasObject {
 	ipset := widget.NewSelect(
 		[]string{"any", "none", "loaded"},
 		func(v string) {
-			run(log, "ipset → "+v, func() error { return zapret.SetIPSet(v) })
+			run(log, "ipset -> "+v, func() error { return zapret.SetIPSet(v) })
 		},
 	)
 	ipset.Selected = ipMode
-	ipset.PlaceHolder = "не выбрано"
+	ipset.PlaceHolder = tr("none")
 
-	restart := widget.NewButton("Перезапустить сервис", func() {
-		run(log, "перезапуск сервиса", zapret.RestartService)
+	restart := widget.NewButton(tr("restart_service"), func() {
+		run(log, "service restart", zapret.RestartService)
 	})
 	restart.Importance = widget.HighImportance
 
 	form := container.New(layout.NewFormLayout(),
-		widget.NewLabel("Стратегия"), strategy,
-		widget.NewLabel("YouTube WS"), ws,
-		widget.NewLabel("Game filter"), game,
-		widget.NewLabel("IPSet"), ipset,
+		widget.NewLabel(tr("strategy")), strategy,
+		widget.NewLabel(tr("youtube_ws")), ws,
+		widget.NewLabel(tr("game_filter")), game,
+		widget.NewLabel(tr("ipset")), ipset,
 	)
 
-	hint := widget.NewLabel("Смена стратегии перезаписывает конфиг, но не перезапускает сервис.")
+	hint := widget.NewLabel(tr("hint_strategy"))
 	hint.Wrapping = fyne.TextWrapWord
 	hint.TextStyle = fyne.TextStyle{Italic: true}
 	hint.Importance = widget.LowImportance
 
 	body := container.NewVBox(
-		widget.NewLabelWithStyle("Zapret", fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		widget.NewLabelWithStyle(tr("tab.zapret"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		form,
 		widget.NewSeparator(),
 		restart,
@@ -123,4 +117,15 @@ func NewZapretTab(w fyne.Window, log *Log) fyne.CanvasObject {
 	)
 
 	return container.NewVScroll(body)
+}
+
+// selectValue sets the select without firing its change handler.
+func selectValue(s *widget.Select, v string, suppress *bool) {
+	*suppress = true
+	if v == "" {
+		s.ClearSelected()
+	} else {
+		s.SetSelected(v)
+	}
+	*suppress = false
 }

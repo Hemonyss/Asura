@@ -4,9 +4,9 @@ package gui
 func run(log *Log, what string, fn func() error) {
 	go func() {
 		if err := fn(); err != nil {
-			log.Printf("%s: ошибка: %v", what, err)
+			log.Printf("%s: error: %v", what, err)
 			return
 		}
-		log.Printf("%s: готово", what)
+		log.Printf("%s: ok", what)
 	}()
 }
