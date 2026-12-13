@@ -2,6 +2,8 @@ package warp
 
 import (
 	"bufio"
+	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"sort"
@@ -129,6 +131,31 @@ func RestartWarp() error {
 	}
 
 	return nil
+}
+
+// CurrentMode returns the client's current operating mode in the form
+// accepted by ChangeMode, for example "warp+doh".
+func CurrentMode() (string, error) {
+	out, err := exec.Command("warp-cli", "--json", "settings").Output()
+	if err != nil {
+		return "", err
+	}
+	return parseMode(out)
+}
+
+func parseMode(data []byte) (string, error) {
+	var reply struct {
+		Settings struct {
+			OperationMode string `json:"operation_mode"`
+		} `json:"settings"`
+	}
+	if err := json.Unmarshal(data, &reply); err != nil {
+		return "", err
+	}
+	if reply.Settings.OperationMode == "" {
+		return "", errors.New("warp-cli returned an empty operation mode")
+	}
+	return reply.Settings.OperationMode, nil
 }
 
 func ChangeMode(mode string) error {

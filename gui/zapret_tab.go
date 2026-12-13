@@ -27,7 +27,10 @@ func NewZapretTab(w fyne.Window, log *Log) fyne.CanvasObject {
 
 	// applied is the last confirmed strategy.
 	// suppress guards the revert in SetSelected, which fires OnChanged.
-	var applied string
+	applied, err := zapret.CurrentStrategy()
+	if err != nil {
+		log.Printf("текущая стратегия: %v", err)
+	}
 	suppress := false
 
 	var strategy *widget.Select
@@ -53,6 +56,7 @@ func NewZapretTab(w fyne.Window, log *Log) fyne.CanvasObject {
 			}, w)
 	})
 	strategy.PlaceHolder = "не выбрана"
+	strategy.Selected = applied
 
 	wsMode, err := zapret.YouTubeWS()
 	if err != nil {
