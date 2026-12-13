@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"os"
 	"os/exec"
+	"sort"
+	"strings"
 )
 
 func FixExcludes() (int, error) {
@@ -29,13 +31,21 @@ func FixExcludes() (int, error) {
 	set := make(map[string]struct{})
 	loaded := bufio.NewScanner(stdout)
 	for loaded.Scan() {
-		set[loaded.Text()] = struct{}{}
+		host := parseHost(loaded.Text())
+		if host == "" {
+			continue
+		}
+		set[host] = struct{}{}
 	}
 	if err := loaded.Err(); err != nil {
 		return 0, err
 	}
+	if err := cmd.Wait(); err != nil {
+		return 0, err
+	}
 
 	fixed := 0
+	wanted := make(map[string]struct{})
 	first := true
 	for file.Scan() {
 		if first {
@@ -43,19 +53,56 @@ func FixExcludes() (int, error) {
 			continue
 		}
 
-		text := file.Text()
+		text := parseHost(file.Text())
+		if text == "" {
+			continue
+		}
+
+		wanted[text] = struct{}{}
 		if _, ok := set[text]; !ok {
 			cmd = exec.Command("warp-cli", "tunnel", "host", "add", text)
 
-			if err := cmd.Start(); err != nil {
+			if err := cmd.Run(); err != nil {
 				return fixed, err
 			}
 
+			set[text] = struct{}{}
 			fixed++
 		}
 	}
+	if err := file.Err(); err != nil {
+		return fixed, err
+	}
 
-	return fixed, file.Err()
+	var extra []string
+	for host := range set {
+		if _, ok := wanted[host]; !ok {
+			extra = append(extra, host)
+		}
+	}
+	sort.Strings(extra)
+
+	for _, host := range extra {
+		cmd = exec.Command("warp-cli", "tunnel", "host", "remove", host)
+
+		if err := cmd.Run(); err != nil {
+			return fixed, err
+		}
+
+		fixed++
+	}
+
+	return fixed, nil
+}
+
+func parseHost(line string) string {
+	line = strings.TrimSpace(line)
+	if line == "" || strings.HasSuffix(line, ":") {
+		return ""
+	}
+
+	fields := strings.Fields(line)
+	return fields[0]
 }
 
 func StartWarp() error {
