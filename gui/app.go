@@ -4,29 +4,49 @@ package gui
 import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
 
+// settings holds the callbacks the settings tab needs.
+type settings struct {
+	language func(code string)
+	theme    func(name string)
+}
+
 // Run starts the UI and blocks until the window closes.
 func Run() {
 	a := app.NewWithID("asura")
+	a.Settings().SetTheme(appTheme{theme.DefaultTheme()})
 	w := a.NewWindow("Asura")
 
 	prefs := a.Preferences()
 	setLang(prefs.StringWithFallback(langPref, systemLang()))
+	setTheme(prefs.StringWithFallback(themePref, themeSystem))
 
 	log := NewLog()
 
-	// rebuild recreates the content so labels pick up the current language.
+	// rebuild recreates the content so labels and colors pick up the new settings.
 	var rebuild func()
 	rebuild = func() {
-		w.SetContent(newRoot(w, log, func(code string) {
-			prefs.SetString(langPref, code)
-			setLang(code)
-			rebuild()
-		}))
+		root := newRoot(w, log, settings{
+			language: func(code string) {
+				prefs.SetString(langPref, code)
+				setLang(code)
+				rebuild()
+			},
+			theme: func(name string) {
+				prefs.SetString(themePref, name)
+				setTheme(name)
+				rebuild()
+			},
+		})
+		w.SetContent(container.NewStack(
+			canvas.NewRectangle(theme.Color(theme.ColorNameBackground)),
+			root,
+		))
 	}
 	rebuild()
 
@@ -35,14 +55,15 @@ func Run() {
 }
 
 // newRoot builds the layout: nav on the left, pages on the right.
-func newRoot(w fyne.Window, log *Log, setLanguage func(string)) fyne.CanvasObject {
+func newRoot(w fyne.Window, log *Log, s settings) fyne.CanvasObject {
 	pages := []page{
 		{title: tr("tab.zapret"), icon: theme.ComputerIcon(), view: newZapretTab(w, log)},
 		{title: tr("tab.warp"), icon: theme.DesktopIcon(), view: newWarpTab(w, log)},
 		{title: tr("tab.log"), icon: theme.DocumentIcon(), view: log.View()},
+		{title: tr("tab.settings"), icon: theme.SettingsIcon(), view: newSettingsTab(s)},
 	}
 
-	return newSidebar(pages, setLanguage)
+	return newSidebar(pages)
 }
 
 // page is one tab.
@@ -53,7 +74,7 @@ type page struct {
 }
 
 // newSidebar renders vertical nav and shows one page at a time.
-func newSidebar(pages []page, setLanguage func(string)) fyne.CanvasObject {
+func newSidebar(pages []page) fyne.CanvasObject {
 	stack := container.NewStack()
 	for i, p := range pages {
 		stack.Add(p.view)
@@ -93,16 +114,10 @@ func newSidebar(pages []page, setLanguage func(string)) fyne.CanvasObject {
 	}
 	selectPage(activePage)
 
-	lang := widget.NewSelect([]string{langNames["ru"], langNames["en"]}, func(v string) {
-		if code := codeFor(v); code != "" && code != activeLang {
-			setLanguage(code)
-		}
-	})
-	lang.Selected = langNames[activeLang]
-	lang.PlaceHolder = langNames[activeLang]
+	panel := container.NewStack(
+		canvas.NewRectangle(theme.Color(colorSidebar)),
+		container.NewPadded(nav),
+	)
 
-	// Nav on top, language switcher at the bottom.
-	left := container.NewBorder(nil, container.NewPadded(lang), nil, nil, nav)
-
-	return container.NewBorder(nil, nil, container.NewPadded(left), nil, stack)
+	return container.NewBorder(nil, nil, panel, nil, stack)
 }

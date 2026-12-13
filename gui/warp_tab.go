@@ -51,7 +51,6 @@ func newWarpTab(_ fyne.Window, log *Log) fyne.CanvasObject {
 	excludeHint := widget.NewLabel(tr("hint_excludes"))
 	excludeHint.Wrapping = fyne.TextWrapWord
 	excludeHint.TextStyle = fyne.TextStyle{Italic: true}
-	excludeHint.Importance = widget.LowImportance
 
 	body := container.NewVBox(
 		widget.NewLabelWithStyle(tr("tab.warp"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),

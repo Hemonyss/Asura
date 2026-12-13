@@ -106,7 +106,6 @@ func newZapretTab(w fyne.Window, log *Log) fyne.CanvasObject {
 	hint := widget.NewLabel(tr("hint_strategy"))
 	hint.Wrapping = fyne.TextWrapWord
 	hint.TextStyle = fyne.TextStyle{Italic: true}
-	hint.Importance = widget.LowImportance
 
 	body := container.NewVBox(
 		widget.NewLabelWithStyle(tr("tab.zapret"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),

@@ -16,11 +16,20 @@ var langNames = map[string]string{
 	"en": "English",
 }
 
+// langOrder is the display order of languages.
+var langOrder = []string{"ru", "en"}
+
 var messages = map[string]map[string]string{
 	"ru": {
 		"tab.zapret":      "Zapret",
 		"tab.warp":        "WARP",
 		"tab.log":         "Лог",
+		"tab.settings":    "Настройки",
+		"language":        "Язык",
+		"theme":           "Тема",
+		"theme.system":    "Системная",
+		"theme.dark":      "Тёмная",
+		"theme.light":     "Светлая",
 		"strategy":        "Стратегия",
 		"youtube_ws":      "YouTube WS",
 		"game_filter":     "Game filter",
@@ -32,7 +41,7 @@ var messages = map[string]map[string]string{
 		"connect":         "Подключить",
 		"disconnect":      "Отключить",
 		"restart":         "Перезапустить",
-		"fix_excludes":    "Починить исключения",
+		"fix_excludes":    "Обновить исключения",
 		"hint_strategy":   "Смена стратегии перезаписывает конфиг, но не перезапускает сервис.",
 		"hint_excludes":   "Сверяет `warp-cli tunnel host list` с warp-exclude.txt.",
 		"change_strategy": "Смена стратегии",
@@ -44,6 +53,12 @@ var messages = map[string]map[string]string{
 		"tab.zapret":      "Zapret",
 		"tab.warp":        "WARP",
 		"tab.log":         "Log",
+		"tab.settings":    "Settings",
+		"language":        "Language",
+		"theme":           "Theme",
+		"theme.system":    "System",
+		"theme.dark":      "Dark",
+		"theme.light":     "Light",
 		"strategy":        "Strategy",
 		"youtube_ws":      "YouTube WS",
 		"game_filter":     "Game filter",
@@ -55,7 +70,7 @@ var messages = map[string]map[string]string{
 		"connect":         "Connect",
 		"disconnect":      "Disconnect",
 		"restart":         "Restart",
-		"fix_excludes":    "Fix excludes",
+		"fix_excludes":    "Update excludes",
 		"hint_strategy":   "Changing the strategy rewrites the config but does not restart the service.",
 		"hint_excludes":   "Diffs `warp-cli tunnel host list` against warp-exclude.txt.",
 		"change_strategy": "Change strategy",
