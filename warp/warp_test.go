@@ -33,3 +33,27 @@ func TestCurrentMode(t *testing.T) {
 		t.Fatalf("mode = %q, %v", mode, err)
 	}
 }
+
+func TestExcludesRoundTrip(t *testing.T) {
+	t.Setenv("ASURA_CONFIG_DIR", t.TempDir())
+
+	path, err := ExcludePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(path) != excludesName {
+		t.Fatalf("path = %q", path)
+	}
+
+	if text, err := LoadExcludes(); err != nil || text != "" {
+		t.Fatalf("missing file: %q, %v", text, err)
+	}
+
+	want := "example.com\nother.example\n"
+	if err := SaveExcludes(want); err != nil {
+		t.Fatal(err)
+	}
+	if text, err := LoadExcludes(); err != nil || text != want {
+		t.Fatalf("got %q, %v", text, err)
+	}
+}

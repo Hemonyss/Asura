@@ -8,6 +8,8 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+
+	"asura/zapret"
 )
 
 // settings holds the callbacks the settings tab needs.
@@ -21,6 +23,8 @@ func Run() {
 	a := app.NewWithID("asura")
 	a.Settings().SetTheme(appTheme{theme.DefaultTheme()})
 	w := a.NewWindow("Asura")
+
+	zapret.UseGraphicalElevation()
 
 	prefs := a.Preferences()
 	setLang(prefs.StringWithFallback(langPref, systemLang()))
