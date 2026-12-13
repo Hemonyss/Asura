@@ -31,6 +31,11 @@ func NewWarpTab(_ fyne.Window, log *Log) fyne.CanvasObject {
 		run(log, "режим "+v, func() error { return warp.ChangeMode(v) })
 	})
 	mode.PlaceHolder = "выберите режим"
+	if current, err := warp.CurrentMode(); err != nil {
+		log.Printf("текущий режим warp: %v", err)
+	} else {
+		mode.Selected = current
+	}
 
 	excludes := widget.NewButton("Починить исключения", func() {
 		go func() {

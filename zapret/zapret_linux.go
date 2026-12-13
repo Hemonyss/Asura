@@ -54,6 +54,25 @@ func AvailableStrategies() ([]string, error) {
 	return names, nil
 }
 
+// CurrentStrategy returns the strategy applied in config.
+// ChangeStrategy writes its name as the "# <name>" first line.
+func CurrentStrategy() (string, error) {
+	root, err := zapretDir()
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(filepath.Join(root, "config"))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+
+	line, _, _ := strings.Cut(string(data), "\n")
+	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "#")), nil
+}
+
 func ChangeStrategy(num int) error {
 	strategies, err := AvailableStrategies()
 	if err != nil {
