@@ -46,13 +46,7 @@ func FixExcludes() (int, error) {
 
 	fixed := 0
 	wanted := make(map[string]struct{})
-	first := true
 	for file.Scan() {
-		if first {
-			first = false
-			continue
-		}
-
 		text := parseHost(file.Text())
 		if text == "" {
 			continue
